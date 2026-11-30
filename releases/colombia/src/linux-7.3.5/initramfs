@@ -21,6 +21,8 @@ nod /dev/port 0660 0 0 c 1 4
 nod /dev/psaux 0660 0 0 c 10 1
 dir /dev/input 755 0 0
 nod /dev/input/mice 0660 0 0 c 13 63
+nod /dev/ptmx 666 0 0 c 5 2
+dir /dev/pts 755 0 0
 
 nod /dev/sda 0600 0 0 b 8 0
 nod /dev/sda1 0600 0 0 b 8 1
@@ -30,6 +32,7 @@ dir /bin 755 0 0
 dir /proc 755 0 0
 dir /sys 755 0 0
 dir /mnt 755 0 0
+dir /tmp 1777 0 0
 dir /etc 755 0 0
 dir /usr/ 755 0 0
 dir /usr/share/ 755 0 0
