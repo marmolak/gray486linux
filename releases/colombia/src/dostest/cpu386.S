@@ -1,5 +1,5 @@
-# CPU386.COM: uses 32-bit registers (386+). The emu2 interpreter only
-# emulates a 186, so it is expected to fail there.
+# CPU386.COM: uses 32-bit registers (386+), works in emu2-vm86. The emu2
+# interpreter only emulates a 186, it fails there.
         .code16
         .text
         .globl _start

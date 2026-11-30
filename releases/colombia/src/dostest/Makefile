@@ -2,7 +2,7 @@
 #
 #  BENCH.COM [n]  CPU loop timed with the BIOS tick counter
 #  VIDEO.COM      direct write to the text video memory, INT 16h
-#  CPU386.COM     32-bit registers (fails in the emu2 interpreter)
+#  CPU386.COM     32-bit registers (386+)
 #  HELLO.EXE      MZ executable
 
 PROGS = BENCH.COM VIDEO.COM CPU386.COM HELLO.EXE
