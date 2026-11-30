@@ -43,14 +43,16 @@ index a58800973..2c32a5fa8 100644
  
  	/*
  	 * We use UD2 as a short encoding for 'CALL __WARN', as such
-@@ -260,6 +262,20 @@ DEFINE_IDTENTRY_RAW(exc_invalid_op)
+@@ -260,6 +262,22 @@ DEFINE_IDTENTRY_RAW(exc_invalid_op)
  		return;
  
  	state = irqentry_enter(regs);
 +
 +#if defined(CONFIG_M486) || defined(CONFIG_M486SX)
 +	reg_ip = uprobe_get_trap_addr(regs);
-+	if (get_user(insts, (unsigned long __user *)reg_ip) == -EFAULT)
++	if (v8086_mode(regs)) {
++		/* vm86: IP is relative to CS, not a linear address. */
++	} else if (get_user(insts, (unsigned long __user *)reg_ip) == -EFAULT)
 +	{
 +		printk("Try to skip instruction: failed to obtain instructions from userspace.");
 +	} else if (insts == 0xfb1e0ff3) {

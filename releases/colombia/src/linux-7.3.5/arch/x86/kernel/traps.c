@@ -496,7 +496,9 @@ DEFINE_IDTENTRY_RAW(exc_invalid_op)
 
 #if defined(CONFIG_M486) || defined(CONFIG_M486SX)
 	reg_ip = uprobe_get_trap_addr(regs);
-	if (get_user(insts, (unsigned long __user *)reg_ip) == -EFAULT)
+	if (v8086_mode(regs)) {
+		/* vm86: IP is relative to CS, not a linear address. */
+	} else if (get_user(insts, (unsigned long __user *)reg_ip) == -EFAULT)
 	{
 		printk("Try to skip instruction: failed to obtain instructions from userspace.");
 	} else if (insts == 0xfb1e0ff3) {
