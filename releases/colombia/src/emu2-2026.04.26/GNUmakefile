@@ -6,9 +6,16 @@ PREFIX?=/usr
 
 include platform.mk
 
+# CPU backend: "cpu" is the portable interpreter, "vm86" runs the
+# program natively in the virtual-8086 mode of Linux/i386.
+CPU?=cpu
+ifeq ($(CPU),vm86)
+ CFLAGS+=-DEMU_VM86
+endif
+
 OBJS=\
  codepage.o\
- cpu.o\
+ $(CPU).o\
  dbg.o\
  dis.o\
  dosnames.o\
@@ -48,6 +55,7 @@ uninstall:
 # Generated with gcc -MM src/*.c
 obj/codepage.o: src/codepage.c src/codepage.h src/dbg.h src/os.h src/env.h
 obj/cpu.o: src/cpu.c src/cpu.h src/dbg.h src/os.h src/dis.h src/emu.h
+obj/vm86.o: src/vm86.c src/dbg.h src/os.h src/emu.h
 obj/dbg.o: src/dbg.c src/dbg.h src/os.h src/env.h src/version.h
 obj/dis.o: src/dis.c src/dis.h src/emu.h
 obj/dos.o: src/dos.c src/dos.h src/codepage.h src/dbg.h src/os.h \

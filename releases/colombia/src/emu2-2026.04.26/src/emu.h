@@ -6,7 +6,22 @@
 #include <string.h>
 
 extern volatile int exit_cpu;
+#ifdef EMU_VM86
+extern uint8_t *memory;
+#else
 extern uint8_t memory[];
+#endif
+
+// Address of our handler for interrupt "n", the interrupt vectors point
+// here. The interpreter catches execution at 0000:00nn, the vm86 backend
+// has HLT stubs in the BIOS segment.
+#ifdef EMU_VM86
+#define BIOS_HANDLER_SEG    0xF000
+#define BIOS_HANDLER_OFF(n) (0xE000 + 2 * (n))
+#else
+#define BIOS_HANDLER_SEG    0
+#define BIOS_HANDLER_OFF(n) (n)
+#endif
 
 int cpuGetAddress(uint16_t segment, uint16_t offset);
 int cpuGetAddrDS(uint16_t offset);

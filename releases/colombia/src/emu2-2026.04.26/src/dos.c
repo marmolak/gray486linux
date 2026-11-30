@@ -2568,10 +2568,8 @@ void init_dos(int argc, char **argv)
     // Init INTERRUPT handlers - point to our own handlers
     for(int i = 0; i < 256; i++)
     {
-        memory[i * 4 + 0] = i;
-        memory[i * 4 + 1] = 0;
-        memory[i * 4 + 2] = 0;
-        memory[i * 4 + 3] = 0;
+        put16(i * 4, BIOS_HANDLER_OFF(i));
+        put16(i * 4 + 2, BIOS_HANDLER_SEG);
     }
 
     // Patch an INT 21 at address 0x000C0, this is for the CP/M emulation code
