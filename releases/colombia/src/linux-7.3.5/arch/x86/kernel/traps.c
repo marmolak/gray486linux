@@ -494,7 +494,7 @@ DEFINE_IDTENTRY_RAW(exc_invalid_op)
 
 	state = irqentry_enter(regs);
 
-#ifdef CONFIG_M486
+#if defined(CONFIG_M486) || defined(CONFIG_M486SX)
 	reg_ip = uprobe_get_trap_addr(regs);
 	if (get_user(insts, (unsigned long __user *)reg_ip) == -EFAULT)
 	{

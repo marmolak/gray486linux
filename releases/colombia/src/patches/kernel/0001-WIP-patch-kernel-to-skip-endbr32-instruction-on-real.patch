@@ -48,7 +48,7 @@ index a58800973..2c32a5fa8 100644
  
  	state = irqentry_enter(regs);
 +
-+#ifdef CONFIG_M486
++#if defined(CONFIG_M486) || defined(CONFIG_M486SX)
 +	reg_ip = uprobe_get_trap_addr(regs);
 +	if (get_user(insts, (unsigned long __user *)reg_ip) == -EFAULT)
 +	{
