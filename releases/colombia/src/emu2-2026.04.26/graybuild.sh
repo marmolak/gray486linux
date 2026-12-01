@@ -13,4 +13,8 @@ LDFLAGS="-static" make -j"$GR_CPUS" CC="$CC" CPU=vm86
 strip emu2
 mv emu2 ../gray486/_install/bin/emu2-vm86
 
+# Wrapper that binfmt_misc runs for DOS programs.
+cp dosrun.sh ../gray486/_install/bin/dosrun
+chmod 755 ../gray486/_install/bin/dosrun
+
 make clean
