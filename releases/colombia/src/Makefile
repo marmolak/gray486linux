@@ -2,6 +2,11 @@
 all:
 	./graybuild.sh
 
+# Release build plus the test programs (DOS programs in /dos).
+.PHONY: testbuild
+testbuild:
+	./graybuild.sh --test
+
 .PHONY: clean
 clean:
 	rm -rf ./gray486/lib/
