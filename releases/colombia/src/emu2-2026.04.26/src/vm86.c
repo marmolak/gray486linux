@@ -28,6 +28,11 @@
  *  cases bios_routine(n) is called with the interrupt frame on the
  *  stack, as in the interpreter. Vectors changed by the program are
  *  handled by the kernel without returning to us.
+ *
+ * Nested BIOS calls:
+ *  vm86_bios_call() runs a real mode interrupt handler (the video BIOS,
+ *  see vga.c) from the emulator: "INT n; HLT" at CALL_SEG:CALL_OFF with
+ *  its own stack, the HLT ends the call.
  */
 #define _GNU_SOURCE
 
@@ -39,6 +44,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <asm/vm86.h>
@@ -46,10 +52,16 @@
 #include "dbg.h"
 #include "emu.h"
 #include "os.h"
+#include "vga.h"
 
 #define MEM_SIZE  0x100000 // 1MB of DOS memory
 #define HMA_SIZE  0x10000  // wrapped area above 1MB
 #define STUB_SIZE 2        // HLT, IRET
+
+// Nested BIOS calls, after the stubs at F000:F000-F1FF.
+#define CALL_SEG 0xF000
+#define CALL_OFF 0xF200 // INT n; HLT
+#define CALL_SP  0xFF00 // stack down to F000:F210
 
 // EFLAGS bits
 #define FL_CF   0x00000001
@@ -68,6 +80,8 @@ uint8_t *memory;
 
 static struct vm86plus_struct v86;
 static uint16_t irq_mask; // IRQs pending
+static int in_call;       // nested BIOS call running
+static int call_done;     // ... and finished
 
 #define LO16(r)       ((r) & 0xFFFF)
 #define SET_LO16(r, v) ((r) = ((r) & 0xFFFF0000) | ((v) & 0xFFFF))
@@ -156,7 +170,17 @@ static void do_interrupt(unsigned num)
 // stack, then returns from it.
 static void call_bios(unsigned num)
 {
+    uint16_t seg, off;
+
     debug(debug_int, "vm86: INT %02X at %04X:%04X\n", num, cpuGetCS(), cpuGetIP());
+    // VGA passthrough: continue in the real video BIOS, the interrupt
+    // frame is already on the stack.
+    if(num == 0x10 && vga_int10(&seg, &off))
+    {
+        cpuSetCS(seg);
+        cpuSetIP(off);
+        return;
+    }
     bios_routine(num);
     do_iret();
 }
@@ -326,6 +350,13 @@ static void handle_fault(void)
             raise_int(4);
         return;
     case 0xF4: // HLT
+        if(in_call && cs == CALL_SEG && ip - 1 == CALL_OFF + 2)
+        {
+            // End of a nested BIOS call.
+            call_done = 1;
+            cpuSetIP(ip);
+            return;
+        }
         if(is_stub(cs, ip - 1, &num))
         {
             // Call to our interrupt handler, the frame is on the stack.
@@ -352,6 +383,7 @@ static void handle_fault(void)
 void init_cpu(void)
 {
     map_memory();
+    vga_probe();
 
     memset(&v86, 0, sizeof(v86));
     v86.regs.ds = v86.regs.es = v86.regs.ss = v86.regs.cs = 0x70;
@@ -374,48 +406,97 @@ void init_cpu(void)
                     strerror(errno));
 }
 
+// Runs the program until the kernel returns to us, and handles that.
+// IRQs are not raised during a nested BIOS call.
+static void run_step(int nested)
+{
+    if(!nested)
+        handle_irq();
+
+    // Ask the kernel to return as soon as the program enables
+    // interrupts if an IRQ is pending.
+    if(irq_mask && !nested)
+        v86.regs.eflags |= FL_VIP;
+    else
+        v86.regs.eflags &= ~FL_VIP;
+
+    long r = syscall(SYS_vm86, VM86_ENTER, &v86);
+    if(r < 0)
+    {
+        if(errno == EINTR)
+            return;
+        print_error("vm86: %s%s\n", strerror(errno),
+                    errno == EPERM ? ", run as root or set 'sysctl vm.mmap_min_addr=0'" : "");
+    }
+
+    switch(VM86_TYPE(r))
+    {
+    case VM86_SIGNAL:
+    case VM86_STI:
+    case VM86_PICRETURN:
+        break;
+    case VM86_INTx:
+        raise_int(VM86_ARG(r));
+        break;
+    case VM86_TRAP:
+        raise_int(VM86_ARG(r));
+        break;
+    case VM86_UNKNOWN:
+        handle_fault();
+        break;
+    default:
+        print_error("vm86: unexpected return %lx\n", r);
+    }
+}
+
 void execute(void)
 {
     while(!exit_cpu)
-    {
-        handle_irq();
+        run_step(0);
+}
 
-        // Ask the kernel to return as soon as the program enables
-        // interrupts if an IRQ is pending.
-        if(irq_mask)
-            v86.regs.eflags |= FL_VIP;
-        else
-            v86.regs.eflags &= ~FL_VIP;
+static long now_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec * 1000L + ts.tv_nsec / 1000000;
+}
 
-        long r = syscall(SYS_vm86, VM86_ENTER, &v86);
-        if(r < 0)
-        {
-            if(errno == EINTR)
-                continue;
-            print_error("vm86: %s%s\n", strerror(errno),
-                        errno == EPERM ? ", run as root or set 'sysctl vm.mmap_min_addr=0'"
-                                       : "");
-        }
+int vm86_bios_call(unsigned num, unsigned ax, unsigned bx, unsigned cx, unsigned dx,
+                   int timeout_ms)
+{
+    if(in_call)
+        return -1;
 
-        switch(VM86_TYPE(r))
-        {
-        case VM86_SIGNAL:
-        case VM86_STI:
-        case VM86_PICRETURN:
-            break;
-        case VM86_INTx:
-            raise_int(VM86_ARG(r));
-            break;
-        case VM86_TRAP:
-            raise_int(VM86_ARG(r));
-            break;
-        case VM86_UNKNOWN:
-            handle_fault();
-            break;
-        default:
-            print_error("vm86: unexpected return %lx\n", r);
-        }
-    }
+    struct vm86plus_struct saved = v86;
+    unsigned addr = cpuGetAddress(CALL_SEG, CALL_OFF);
+    memory[addr] = 0xCD; // INT num
+    memory[addr + 1] = num;
+    memory[addr + 2] = 0xF4; // HLT
+
+    SET_LO16(v86.regs.eax, ax);
+    SET_LO16(v86.regs.ebx, bx);
+    SET_LO16(v86.regs.ecx, cx);
+    SET_LO16(v86.regs.edx, dx);
+    v86.regs.cs = v86.regs.ss = CALL_SEG;
+    v86.regs.eip = CALL_OFF;
+    v86.regs.esp = CALL_SP;
+    v86.regs.eflags = 0x0002 | FL_VIF;
+
+    // SIGALRM (the emulator timer) brings us back regularly, even if
+    // the BIOS loops.
+    long end = now_ms() + timeout_ms;
+    in_call = 1;
+    call_done = 0;
+    while(!call_done && now_ms() < end)
+        run_step(1);
+    in_call = 0;
+
+    int ret = call_done ? (int)LO16(v86.regs.eax) : -1;
+    if(!call_done)
+        debug(debug_int, "vm86: BIOS call INT %02X AX=%04X timed out\n", num, ax);
+    v86 = saved;
+    return ret;
 }
 
 void cpu_usleep(int us)

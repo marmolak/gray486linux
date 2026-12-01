@@ -4,6 +4,9 @@
 #include "emu.h"
 #include "env.h"
 #include "keyb.h"
+#ifdef EMU_VM86
+#include "vga.h"
+#endif
 
 #include <errno.h>
 #include <fcntl.h>
@@ -246,6 +249,11 @@ static void init_video(void)
 
 int video_active(void)
 {
+#ifdef EMU_VM86
+    // The DOS console output goes to the real screen.
+    if(vga_active())
+        return 1;
+#endif
     return video_initialized;
 }
 
@@ -632,6 +640,13 @@ static void video_putchar(uint8_t ch, uint16_t at, int page)
 
 void video_putch(char ch)
 {
+#ifdef EMU_VM86
+    if(vga_active())
+    {
+        vga_putch(ch);
+        return;
+    }
+#endif
     if(!video_initialized)
         init_video();
     reload_posxy(vid_page);
@@ -954,5 +969,9 @@ void video_crtc_write(int port, uint8_t value)
 
 int video_get_col(void)
 {
+#ifdef EMU_VM86
+    if(vga_active())
+        return vga_get_col();
+#endif
     return vid_posx[vid_page];
 }

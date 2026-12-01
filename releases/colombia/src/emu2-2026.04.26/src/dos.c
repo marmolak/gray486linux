@@ -10,6 +10,9 @@
 #include "timer.h"
 #include "utils.h"
 #include "video.h"
+#ifdef EMU_VM86
+#include "vga.h"
+#endif
 
 #include <errno.h>
 #include <fcntl.h>
@@ -2583,7 +2586,11 @@ void init_dos(int argc, char **argv)
     if(getenv(ENV_LOWMEM))
         mcb_init(0x80, 0x7FFF);
     else
+#ifdef EMU_VM86
+        mcb_init(0x80, vga_mem_top()); // below the EBDA with EMU2_VGA
+#else
         mcb_init(0x80, 0xA000);
+#endif
 
     // Init SYSVARS
     dos_sysvars = get_static_memory(128, 0);

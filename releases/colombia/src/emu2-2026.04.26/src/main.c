@@ -9,6 +9,9 @@
 #include "timer.h"
 #include "video.h"
 #include "os.h"
+#ifdef EMU_VM86
+#include "vga.h"
+#endif
 
 #include <errno.h>
 #include <fcntl.h>
@@ -346,7 +349,13 @@ int main(int argc, char **argv)
     setitimer(ITIMER_REAL, &itv, 0);
     if(!skip_init_bios)
         init_bios_mem();
-    video_init_mem();
+#ifdef EMU_VM86
+    // VGA passthrough: the program gets the real screen.
+    if(vga_active())
+        vga_start();
+    else
+#endif
+        video_init_mem();
     while(1)
     {
         exit_cpu = 0;

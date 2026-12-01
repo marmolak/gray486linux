@@ -99,6 +99,15 @@ The available environment variables are:
                        8086/80286 processors take a varying number of cycles
                        per instruction.
 
+- `EMU2_VGA`           Only in the vm86 build (emu2-vm86): when set to 1, the
+                       program gets the real VGA card instead of the emulated
+                       text screen: the video memory, the VGA ports and the
+                       video BIOS of the card (INT 10h). Needs root, the Linux
+                       VGA text console (not a framebuffer, terminal emulator,
+                       tmux or serial line), a kernel with
+                       CONFIG_X86_IOPL_IOPERM and CONFIG_STRICT_DEVMEM=n. The
+                       console state is restored at exit, see src/vga.c.
+
 Simple Example
 --------------
 
