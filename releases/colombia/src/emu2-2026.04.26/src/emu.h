@@ -14,10 +14,11 @@ extern uint8_t memory[];
 
 // Address of our handler for interrupt "n", the interrupt vectors point
 // here. The interpreter catches execution at 0000:00nn, the vm86 backend
-// has HLT stubs in the BIOS segment.
+// has HLT stubs in the BIOS segment, at F000:F000-F1FF, above the static
+// DOS tables allocated from F000:E000 (get_static_memory in dos.c).
 #ifdef EMU_VM86
 #define BIOS_HANDLER_SEG    0xF000
-#define BIOS_HANDLER_OFF(n) (0xE000 + 2 * (n))
+#define BIOS_HANDLER_OFF(n) (0xF000 + 2 * (n))
 #else
 #define BIOS_HANDLER_SEG    0
 #define BIOS_HANDLER_OFF(n) (n)
