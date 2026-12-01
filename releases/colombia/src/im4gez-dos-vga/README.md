@@ -14,4 +14,7 @@ environment; `MAIN.CPP` is its source.
 Built only by `make testbuild`, installed into `/dos/im4gez`. The
 program opens `image.raw` from the current directory:
 
-    cd /dos/im4gez && EMU2_VGA=1 ./MAIN.EXE
+    cd /dos/im4gez && ./MAIN.EXE
+
+On the text console `dosrun` turns on `EMU2_VGA=1` by itself; in tmux,
+ssh or on a serial line it can't run.
