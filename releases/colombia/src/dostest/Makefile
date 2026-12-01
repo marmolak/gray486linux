@@ -4,8 +4,9 @@
 #  VIDEO.COM      direct write to the text video memory, INT 16h
 #  CPU386.COM     32-bit registers (386+)
 #  HELLO.EXE      MZ executable
+#  VGA13.COM      mode 13h on the real VGA card (EMU2_VGA=1, console)
 
-PROGS = BENCH.COM VIDEO.COM CPU386.COM HELLO.EXE
+PROGS = BENCH.COM VIDEO.COM CPU386.COM HELLO.EXE VGA13.COM
 
 .PHONY: all clean
 all: $(PROGS)
@@ -22,6 +23,9 @@ VIDEO.COM: video.o
 	$(COM_LD) -o $@ $<
 
 CPU386.COM: cpu386.o
+	$(COM_LD) -o $@ $<
+
+VGA13.COM: vga13.o
 	$(COM_LD) -o $@ $<
 
 hello.bin: hello.o
