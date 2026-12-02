@@ -5,13 +5,16 @@ set -e
 PREFIX="$(realpath $PWD/../gray486)"
 CC="$PREFIX/bin/musl-gcc"
 
+# Small code for tmux, see ../lib/size.sh.
+. ../lib/size.sh
+
 # Static libncurses (terminfo only, no wide characters) for tmux, the
 # headers go directly to include/, next to the musl ones. The terminal
 # descriptions are read from /usr/share/terminfo.
 # Link statically: the build runs its own helpers (report_offsets, tic)
 # and the nix gcc wrapper would otherwise make them dynamic against the
 # nix glibc.
-./configure CC="$CC" LDFLAGS="-static" --prefix="$PREFIX" \
+./configure CC="$CC" CFLAGS="$CFLAGS $SIZE_CFLAGS" LDFLAGS="-static" --prefix="$PREFIX" \
     --disable-widec --enable-overwrite --without-shared --without-cxx \
     --without-cxx-binding --without-ada --without-manpages --without-tests --without-debug \
     --without-develop --without-gpm --disable-termcap \
