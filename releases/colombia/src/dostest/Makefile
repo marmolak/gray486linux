@@ -5,8 +5,9 @@
 #  CPU386.COM     32-bit registers (386+)
 #  HELLO.EXE      MZ executable
 #  VGA13.COM      mode 13h on the real VGA card (EMU2_VGA=1, console)
+#  KEYS.COM       own INT 9 handler, scan codes with presses and releases
 
-PROGS = BENCH.COM VIDEO.COM CPU386.COM HELLO.EXE VGA13.COM
+PROGS = BENCH.COM VIDEO.COM CPU386.COM HELLO.EXE VGA13.COM KEYS.COM
 
 .PHONY: all clean
 all: $(PROGS)
@@ -26,6 +27,9 @@ CPU386.COM: cpu386.o
 	$(COM_LD) -o $@ $<
 
 VGA13.COM: vga13.o
+	$(COM_LD) -o $@ $<
+
+KEYS.COM: keys.o
 	$(COM_LD) -o $@ $<
 
 hello.bin: hello.o
