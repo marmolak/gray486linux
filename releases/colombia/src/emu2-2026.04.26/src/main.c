@@ -51,10 +51,15 @@ void write_port(unsigned port, uint8_t value)
         video_crtc_write(port, value);
     else if(port >= 0x60 && port <= 0x65)
         keyb_write_port(port, value);
+    else if(port == 0x20)
+    {
+        // End of interrupt: the next IRQ 0 or scan code may follow.
+        timer_eoi();
 #ifdef EMU_VM86
-    else if(port == 0x20 && rawkbd_active())
-        rawkbd_eoi(); // end of interrupt, the next scan code may follow
+        if(rawkbd_active())
+            rawkbd_eoi();
 #endif
+    }
     else
         debug(debug_port, "port write %04x <- %02x\n", port, value);
 }
@@ -62,11 +67,33 @@ void write_port(unsigned port, uint8_t value)
 void emulator_update(void)
 {
     debug(debug_int, "emu update cycle\n");
-    cpuTriggerIRQ(0);
+    // IRQ 0 at the PIT rate, the ones due beyond the first follow at the
+    // end of interrupt (timer.c).
+    unsigned n = timer_irq0_ticks();
+    if(n)
+    {
+        cpuTriggerIRQ(0);
+        timer_irq0_backlog(n - 1);
+    }
     update_timer();
+    if(!timer_slow_tick())
+        return;
     check_screen();
     update_keyb();
     fflush(stdout);
+}
+
+void emulator_set_tick(unsigned us)
+{
+    // A bit shorter than the period: the kernel rounds it up to its
+    // jiffies, and the BIOS tick counter (0:046C, from the real time)
+    // must not skip a value between two ticks. IRQ 0 is counted from
+    // the clock anyway (timer.c).
+    us -= us / 16;
+    struct itimerval itv;
+    itv.it_interval.tv_sec = itv.it_value.tv_sec = us / 1000000;
+    itv.it_interval.tv_usec = itv.it_value.tv_usec = us % 1000000;
+    setitimer(ITIMER_REAL, &itv, 0);
 }
 
 // BIOS - GET EQUIPMENT FLAG
@@ -152,7 +179,7 @@ void bios_routine(unsigned inum)
     else if(inum == 0x2f)
         intr2f();
     else if(inum == 0x8)
-        ; // Timer interrupt - nothing to do
+        timer_eoi(); // Timer interrupt: the BIOS ends it, the next may follow
     else if(inum == 0x9)
         keyb_handle_irq(); // Keyboard interrupt
     else
@@ -346,12 +373,7 @@ int main(int argc, char **argv)
     sigaction(SIGQUIT, &exit_action, NULL);
     sigaction(SIGPIPE, &exit_action, NULL);
     sigaction(SIGTERM, &exit_action, NULL);
-    struct itimerval itv;
-    itv.it_interval.tv_sec = 0;
-    itv.it_interval.tv_usec = 54925;
-    itv.it_value.tv_sec = 0;
-    itv.it_value.tv_usec = 54925;
-    setitimer(ITIMER_REAL, &itv, 0);
+    emulator_set_tick(54925);
     if(!skip_init_bios)
         init_bios_mem();
 #ifdef EMU_VM86

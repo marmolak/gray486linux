@@ -53,8 +53,87 @@ static void set_timer(unsigned x)
     update_timer();
 }
 
+// IRQ 0 follows the rate of the PIT channel 0: 18.2 Hz from the BIOS,
+// faster when the program reprograms it (games, sound). The emulator
+// tick (SIGALRM) has the same period, but the kernel rounds it to its
+// jiffies (4 ms with HZ=250), so the ticks due are counted from the
+// monotonic clock: one IRQ 0 is raised at the emulator tick, the others
+// due follow one by one at each end of interrupt (OUT 20h, or the BIOS
+// INT 8). The rate is limited to IRQ0_MAX_HZ, a 486 can't do more in
+// the vm86 mode; the PC speaker sound with the PIT doesn't play anyway.
+#define PIT_HZ         1193182.0
+#define IRQ0_MAX_HZ    1000
+#define IRQ0_MAX_BURST 8
+#define BIOS_PERIOD    (65536 * 1e6 / PIT_HZ) // 54925 us
+
+static double irq0_period = BIOS_PERIOD; // us
+static double irq0_next;                 // monotonic time of the next tick
+static double slow_next;                 // ... of the next 18.2 Hz tick
+static unsigned irq0_backlog;
+
+static double now_us(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec * 1e6 + ts.tv_nsec / 1e3;
+}
+
+static void set_irq0_rate(uint16_t load)
+{
+    double period = (load ? load : 65536) * 1e6 / PIT_HZ;
+    if(period < 1e6 / IRQ0_MAX_HZ)
+        period = 1e6 / IRQ0_MAX_HZ;
+    if(period == irq0_period)
+        return;
+    debug(debug_int, "timer: IRQ 0 every %.0f us (%.1f Hz)\n", period, 1e6 / period);
+    irq0_period = period;
+    irq0_next = now_us() + period;
+    irq0_backlog = 0;
+    emulator_set_tick(lrint(period));
+}
+
+// Number of IRQ 0 due since the last call.
+unsigned timer_irq0_ticks(void)
+{
+    double now = now_us();
+    if(irq0_next == 0)
+        irq0_next = now + irq0_period;
+    if(now < irq0_next)
+        return 0;
+    unsigned n = (now - irq0_next) / irq0_period + 1;
+    irq0_next += n * irq0_period;
+    return n > IRQ0_MAX_BURST ? IRQ0_MAX_BURST : n;
+}
+
+void timer_irq0_backlog(unsigned n)
+{
+    irq0_backlog += n;
+    if(irq0_backlog > IRQ0_MAX_BURST)
+        irq0_backlog = IRQ0_MAX_BURST;
+}
+
+// End of interrupt: the next IRQ 0 due may follow.
+void timer_eoi(void)
+{
+    if(irq0_backlog)
+    {
+        irq0_backlog--;
+        cpuTriggerIRQ(0);
+    }
+}
+
+// Returns 1 at 18.2 Hz, for the slow work of the emulator tick (screen,
+// keyboard) when IRQ 0 is faster.
+int timer_slow_tick(void)
+{
+    double now = now_us();
+    if(now < slow_next)
+        return 0;
+    slow_next = now + BIOS_PERIOD;
+    return 1;
+}
+
 // Emulate i8253 timers
-// TODO: emulate timer interrupts.
 static struct i8253_timer
 {
     long load_time;
@@ -226,6 +305,8 @@ void port_timer_write(uint16_t port, uint8_t val)
             t->load_value = t->wr_latch | (val << 8);
             t->rd_mode = TIMER_WORD_L;
         }
+        if(tnum == 0)
+            set_irq0_rate(t->load_value);
         debug(debug_int, "timer port write $%02x = %02x (timer %d, counter=%04x)\n", port,
               val, tnum, t->load_value);
     }

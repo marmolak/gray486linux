@@ -42,6 +42,9 @@ void init_cpu(void);
 // async HW update
 void emulator_update(void);
 
+// Period of the emulator tick (SIGALRM), in microseconds.
+void emulator_set_tick(unsigned us);
+
 // Sleeps keeping track of CPU speed
 void cpu_usleep(int us);
 
