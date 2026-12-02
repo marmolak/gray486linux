@@ -6,8 +6,9 @@
 #  HELLO.EXE      MZ executable
 #  VGA13.COM      mode 13h on the real VGA card (EMU2_VGA=1, console)
 #  KEYS.COM       own INT 9 handler, scan codes with presses and releases
+#  PIT.COM        IRQ 0 rate measured for several PIT channel 0 rates
 
-PROGS = BENCH.COM VIDEO.COM CPU386.COM HELLO.EXE VGA13.COM KEYS.COM
+PROGS = BENCH.COM VIDEO.COM CPU386.COM HELLO.EXE VGA13.COM KEYS.COM PIT.COM
 
 .PHONY: all clean
 all: $(PROGS)
@@ -30,6 +31,9 @@ VGA13.COM: vga13.o
 	$(COM_LD) -o $@ $<
 
 KEYS.COM: keys.o
+	$(COM_LD) -o $@ $<
+
+PIT.COM: pit.o
 	$(COM_LD) -o $@ $<
 
 hello.bin: hello.o
