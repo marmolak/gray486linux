@@ -22,6 +22,8 @@
  *    kernel resets the VT to text on the next switch, but the card may
  *    stay in a graphics mode until the next EMU2_VGA run.
  *  - BIOS calls made by the emulator itself time out.
+ *  - The console keyboard runs in the raw mode, with key releases, see
+ *    rawkbd.c.
  *
  * Requirements: root, the Linux VGA text console (vgacon, not a
  * framebuffer; not a terminal emulator, tmux or a serial line),
@@ -45,6 +47,7 @@
 #include "dbg.h"
 #include "emu.h"
 #include "env.h"
+#include "rawkbd.h"
 #include "vga.h"
 
 #define VRAM_BASE    0xA0000
@@ -411,6 +414,8 @@ static void vga_exit(void)
         return;
     done = 1;
 
+    rawkbd_stop();
+
     // Text mode 3 from the BIOS resets also the extended registers of
     // SVGA cards, then the exact state of the console is put back.
     if(saved.valid)
@@ -463,6 +468,16 @@ void vga_start(void)
     // Start like DOS, in text mode 3 set by the video BIOS.
     if(vm86_bios_call(0x10, 0x0003, 0, 0, 0, BIOS_TIMEOUT) < 0)
         print_error("vga: the video BIOS doesn't respond (INT 10h AX=0003).\n");
+
+    // The keyboard with presses and releases, see rawkbd.c.
+    rawkbd_start();
+}
+
+void vga_crash(void)
+{
+    struct vt_mode vtm = {.mode = VT_AUTO};
+    ioctl(tty_fd, KDSETMODE, KD_TEXT);
+    ioctl(tty_fd, VT_SETMODE, &vtm);
 }
 
 void vga_putch(uint8_t ch)

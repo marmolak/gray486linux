@@ -3,6 +3,9 @@
 #include "dbg.h"
 #include "emu.h"
 #include "os.h"
+#ifdef EMU_VM86
+#include "rawkbd.h"
+#endif
 
 #include <errno.h>
 #include <fcntl.h>
@@ -416,6 +419,10 @@ static void init_keyboard(void)
 // Disables keyboard support - will be enabled again if needed
 void suspend_keyboard(void)
 {
+#ifdef EMU_VM86
+    if(rawkbd_active())
+        return;
+#endif
     if(tty_fd >= 0)
         set_raw_term(0);
 }
@@ -427,6 +434,10 @@ void keyb_wakeup(void)
 
 int kbhit(void)
 {
+#ifdef EMU_VM86
+    if(rawkbd_active())
+        return rawkbd_kbhit();
+#endif
     if(queued_key == -1)
     {
         init_keyboard();
@@ -467,6 +478,10 @@ int kbhit(void)
 
 int getch(int detect_brk)
 {
+#ifdef EMU_VM86
+    if(rawkbd_active())
+        return rawkbd_getch(detect_brk);
+#endif
     int ret;
     while(queued_key == -1)
     {
@@ -488,6 +503,13 @@ int getch(int detect_brk)
 
 void update_keyb(void)
 {
+#ifdef EMU_VM86
+    if(rawkbd_active())
+    {
+        rawkbd_tick();
+        return;
+    }
+#endif
     // See if any key is available:
     if(tty_fd >= 0 && term_raw && !waiting_key && queued_key == -1)
         kbhit();
@@ -500,6 +522,10 @@ static uint8_t keyb_command = 0;
 // Handle keyboard controller port reading
 uint8_t keyb_read_port(unsigned port)
 {
+#ifdef EMU_VM86
+    if(rawkbd_active() && port != 0x61)
+        return rawkbd_read_port(port);
+#endif
     if(queued_key == -1)
         kbhit();
     debug(debug_int, "keyboard read_port: %02X (key=%04X)\n", port, 0xFFFFU & queued_key);
@@ -520,6 +546,11 @@ void keyb_write_port(unsigned port, uint8_t value)
     debug(debug_int, "keyboard write_port: %02X <- %02X\n", port, value);
     if(port == 0x60)
     {
+#ifdef EMU_VM86
+        // Commands to the keyboard (LEDs...) are ignored in the raw mode.
+        if(rawkbd_active())
+            return;
+#endif
         // Write to keyboard data
         if(keyb_command == 0)
         {
@@ -564,6 +595,13 @@ void keyb_write_port(unsigned port, uint8_t value)
 
 void keyb_handle_irq(void)
 {
+#ifdef EMU_VM86
+    if(rawkbd_active())
+    {
+        rawkbd_bios_irq();
+        return;
+    }
+#endif
     // The BIOS should read a key pressed here and add it to the keyboard buffer.
     int ptr = (memory[0x41C] - 0x1E) & 0x1F;
     memory[0x41E + ptr] = queued_key & 0xFF;
@@ -574,6 +612,13 @@ void keyb_handle_irq(void)
 // BIOS keyboards handler
 void intr16(void)
 {
+#ifdef EMU_VM86
+    if(rawkbd_active())
+    {
+        rawkbd_int16();
+        return;
+    }
+#endif
     debug(debug_int, "B-16%04X: BX=%04X\n", cpuGetAX(), cpuGetBX());
     unsigned ax = cpuGetAX();
     switch(ax >> 8)

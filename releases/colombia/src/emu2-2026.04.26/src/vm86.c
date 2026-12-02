@@ -52,6 +52,7 @@
 #include "dbg.h"
 #include "emu.h"
 #include "os.h"
+#include "rawkbd.h"
 #include "vga.h"
 
 #define MEM_SIZE  0x100000 // 1MB of DOS memory
@@ -370,7 +371,7 @@ static void handle_fault(void)
             exit(0);
         }
         // Wait for an interrupt.
-        while(!exit_cpu && !irq_mask)
+        while(!exit_cpu && !irq_mask && !rawkbd_signal)
             pause();
         return;
     default:
@@ -411,7 +412,12 @@ void init_cpu(void)
 static void run_step(int nested)
 {
     if(!nested)
+    {
+        // New scan codes of the raw keyboard (SIGIO).
+        if(rawkbd_signal)
+            rawkbd_poll();
         handle_irq();
+    }
 
     // Ask the kernel to return as soon as the program enables
     // interrupts if an IRQ is pending.
@@ -585,6 +591,11 @@ int cpuGetAddrES(uint16_t offset)
 uint16_t cpuGetStack(uint16_t disp)
 {
     return get16(cpuGetAddress(cpuGetSS(), cpuGetSP() + disp));
+}
+
+void cpuCancelIRQ(int num)
+{
+    irq_mask &= ~(1 << num);
 }
 
 void cpuTriggerIRQ(int num)

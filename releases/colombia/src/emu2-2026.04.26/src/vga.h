@@ -20,6 +20,9 @@ void vga_start(void);
 // Real interrupt 10h vector, returns 0 if VGA passthrough is off.
 int vga_int10(uint16_t *seg, uint16_t *off);
 
+// Gives the console back from a fatal signal handler.
+void vga_crash(void);
+
 // DOS console output through the video BIOS.
 void vga_putch(uint8_t ch);
 unsigned vga_get_col(void);

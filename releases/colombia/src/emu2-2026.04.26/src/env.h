@@ -14,3 +14,4 @@
 #define ENV_DOSVER    "EMU2_DOSVER"
 #define ENV_CPUSPEED  "EMU2_CPU_SPEED"
 #define ENV_VGA       "EMU2_VGA"
+#define ENV_RAWKBD    "EMU2_RAWKBD"

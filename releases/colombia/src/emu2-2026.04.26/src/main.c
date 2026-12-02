@@ -10,6 +10,7 @@
 #include "video.h"
 #include "os.h"
 #ifdef EMU_VM86
+#include "rawkbd.h"
 #include "vga.h"
 #endif
 
@@ -50,6 +51,10 @@ void write_port(unsigned port, uint8_t value)
         video_crtc_write(port, value);
     else if(port >= 0x60 && port <= 0x65)
         keyb_write_port(port, value);
+#ifdef EMU_VM86
+    else if(port == 0x20 && rawkbd_active())
+        rawkbd_eoi(); // end of interrupt, the next scan code may follow
+#endif
     else
         debug(debug_port, "port write %04x <- %02x\n", port, value);
 }

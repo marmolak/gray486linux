@@ -11,6 +11,7 @@
 #include "utils.h"
 #include "video.h"
 #ifdef EMU_VM86
+#include "rawkbd.h"
 #include "vga.h"
 #endif
 
@@ -1289,6 +1290,23 @@ void intr21(void)
             break;
         }
 
+#ifdef EMU_VM86
+        // Raw keyboard: the console gives scan codes, read the keys.
+        if(devinfo[0] == 0x80D3 && rawkbd_active())
+        {
+            uint8_t line[256];
+            int n = line_input(0, line, len);
+            unsigned i = 0;
+            while(i < (unsigned)n && i + 1 < len && line[i] != '\r')
+            {
+                memory[addr + 2 + i] = line[i];
+                i++;
+            }
+            memory[addr + 2 + i] = '\r';
+            memory[addr + 1] = i;
+            break;
+        }
+#endif
         // If we are reading from console, suspend keyboard handling and update
         // emulator state.
         if(devinfo[0] == 0x80D3)
@@ -1325,8 +1343,15 @@ void intr21(void)
             cpuSetAX(0x0B00);
         break;
     case 0xC: // FLUSH AND READ STDIN
-        tcflush(STDIN_FILENO, TCIFLUSH);
-        fflush(stdin);
+#ifdef EMU_VM86
+        if(rawkbd_active())
+            rawkbd_flush();
+        else
+#endif
+        {
+            tcflush(STDIN_FILENO, TCIFLUSH);
+            fflush(stdin);
+        }
         switch(ax & 0xFF)
         {
         case 0x01:

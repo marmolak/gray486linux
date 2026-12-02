@@ -108,6 +108,15 @@ The available environment variables are:
                        CONFIG_X86_IOPL_IOPERM and CONFIG_STRICT_DEVMEM=n. The
                        console state is restored at exit, see src/vga.c.
 
+- `EMU2_RAWKBD`        Only with `EMU2_VGA=1`: set to 0 to keep the keyboard
+                       of the terminal. Otherwise the console keyboard runs in
+                       the raw mode: the program gets the real scan codes,
+                       key presses and releases, through port 60h and IRQ 1,
+                       and the BIOS keyboard (INT 9, INT 16h) is emulated
+                       from them, with the US layout. Ctrl+Alt+Del ends the
+                       emulator, Alt+SysRq+R gives the keyboard back to the
+                       console by hand. See src/rawkbd.c.
+
 Simple Example
 --------------
 
